@@ -16,10 +16,10 @@ import dev.langchain4j.model.googleai.GoogleAiGeminiChatModel;
  */
 public class Example01_SimpleChat {
     public static void main(String[] args) {
-        String apiKey = System.getenv("GOOGLE_AI_GEMINI_API_KEY");
+        String apiKey = System.getenv("API_KEY");
         ChatModel model = GoogleAiGeminiChatModel.builder()
                 .apiKey(apiKey)
-                .modelName("gemini-2.5-flash-lite")
+                .modelName("gemini-3-flash-preview")
                 .build();
 
         String response = model.chat("What is the capital of France?");

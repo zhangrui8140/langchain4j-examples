@@ -26,9 +26,35 @@ import java.io.IOException;
 import static dev.langchain4j.data.document.loader.FileSystemDocumentLoader.loadDocument;
 import static dev.langchain4j.model.openai.OpenAiChatModelName.GPT_4_O_MINI;
 
+/**
+ * 客户支持代理配置类
+ * <p>
+ * 配置 AI 客户支持代理所需的所有 Spring Bean，包括：
+ * <ul>
+ *   <li>对话记忆提供者（ChatMemoryProvider）</li>
+ *   <li>嵌入模型（EmbeddingModel）</li>
+ *   <li>向量存储（EmbeddingStore）</li>
+ *   <li>内容检索器（ContentRetriever）</li>
+ *   <li>Token 计数估算器（TokenCountEstimator）</li>
+ * </ul>
+ * 
+ * <p>该配置使用 RAG（检索增强生成）技术，将公司政策文档（miles-of-smiles-terms-of-use.txt）
+ * 加载到向量存储中，使 AI 模型能够检索相关信息来回答用户问题。</p>
+ * 
+ * <p>使用 DeepSeek API 作为后端模型服务。</p>
+ */
 @Configuration
 public class CustomerSupportAgentConfiguration {
 
+    /**
+     * 创建对话记忆提供者
+     * 
+     * <p>使用 TokenWindowChatMemory 管理对话历史，限制每个对话最多 5000 个 tokens。
+     * 这有助于控制上下文长度，避免超出模型的 token 限制。</p>
+     * 
+     * @param tokenizer Token 计数估算器，用于计算文本的 token 数量
+     * @return 对话记忆提供者
+     */
     @Bean
     ChatMemoryProvider chatMemoryProvider(TokenCountEstimator tokenizer) {
         return memoryId -> TokenWindowChatMemory.builder()
@@ -37,12 +63,32 @@ public class CustomerSupportAgentConfiguration {
                 .build();
     }
 
+    /**
+     * 创建嵌入模型
+     * 
+     * <p>使用 AllMiniLmL6V2 嵌入模型，这是一个轻量级的句子嵌入模型，
+     * 可以将文本转换为向量表示，用于相似性搜索。</p>
+     * 
+     * @return 嵌入模型实例
+     */
     @Bean
     EmbeddingModel embeddingModel() {
-        // Not the best embedding model, but good enough for this demo
         return new AllMiniLmL6V2EmbeddingModel();
     }
 
+    /**
+     * 创建向量存储
+     * 
+     * <p>该方法加载公司政策文档（miles-of-smiles-terms-of-use.txt），
+     * 将文档分割成小段，使用嵌入模型转换为向量，并存储在内存向量存储中。
+     * 这样 AI 模型可以通过语义搜索检索相关信息。</p>
+     * 
+     * @param embeddingModel 嵌入模型，用于将文本转换为向量
+     * @param resourceLoader 资源加载器，用于加载类路径下的文档
+     * @param tokenizer Token 计数估算器，用于确定文档分割大小
+     * @return 向量存储实例
+     * @throws IOException 如果文档加载失败
+     */
     @Bean
     EmbeddingStore<TextSegment> embeddingStore(EmbeddingModel embeddingModel, ResourceLoader resourceLoader, TokenCountEstimator tokenizer) throws IOException {
 
@@ -71,13 +117,24 @@ public class CustomerSupportAgentConfiguration {
         return embeddingStore;
     }
 
+    /**
+     * 创建内容检索器
+     * 
+     * <p>配置内容检索器的参数：
+     * <ul>
+     *   <li>maxResults: 最大返回结果数（1）</li>
+     *   <li>minScore: 最小相似度分数（0.6）</li>
+     * </ul>
+     * 
+     * 当用户提问时，检索器会将问题转换为向量，在存储中搜索最相似的内容片段。</p>
+     * 
+     * @param embeddingStore 向量存储实例
+     * @param embeddingModel 嵌入模型实例
+     * @return 内容检索器实例
+     */
     @Bean
     ContentRetriever contentRetriever(EmbeddingStore<TextSegment> embeddingStore, EmbeddingModel embeddingModel) {
 
-        // You will need to adjust these parameters to find the optimal setting,
-        // which will depend on multiple factors, for example:
-        // - The nature of your data
-        // - The embedding model you are using
         int maxResults = 1;
         double minScore = 0.6;
 
@@ -89,6 +146,15 @@ public class CustomerSupportAgentConfiguration {
                 .build();
     }
 
+    /**
+     * 创建 Token 计数估算器
+     * 
+     * <p>使用 OpenAI TokenCountEstimator 来准确估算文本的 token 数量，
+     * 用于对话记忆管理和文档分割。DeepSeek API 兼容 OpenAI 格式，
+     * 因此可以使用 OpenAI 的 TokenCountEstimator。</p>
+     * 
+     * @return Token 计数估算器实例
+     */
     @Bean
     TokenCountEstimator tokenCountEstimator() {
         return new OpenAiTokenCountEstimator(GPT_4_O_MINI);
